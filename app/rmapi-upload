@@ -4,10 +4,17 @@
 
 DIR="$(cd "$(dirname "$0")" && pwd)"
 RESIZE="$DIR/resize-pdf.py"
-PYTHON="$HOME/Library/Application Support/print-to-remarkable/venv/bin/python3"
+SUPPORT="$HOME/Library/Application Support/print-to-remarkable"
 RMAPI_CONF="$HOME/Library/Application Support/rmapi/rmapi.conf"
 LOG="/tmp/rmapi-print.log"
 HANDOFF="/tmp/rmapi-upload-path.txt"
+
+# install.sh records which Python and rmapi to use.
+PYTHON="$SUPPORT/venv/bin/python3"
+RMAPI=""
+if [ -f "$SUPPORT/config" ]; then
+    . "$SUPPORT/config"
+fi
 
 # dialog <stop|note> <message>
 dialog() {
@@ -18,8 +25,8 @@ dialog() {
         "$2"
 }
 
-# Apps launched by LaunchServices get a minimal PATH, so look in the usual
-# install locations directly.
+# Fallback for when the recorded rmapi has gone away. Apps launched by
+# LaunchServices get a minimal PATH, so look in the usual install locations.
 find_rmapi() {
     local candidate
     for candidate in \
@@ -51,10 +58,10 @@ if [ -z "$PDF_FILE" ] || [ ! -f "$PDF_FILE" ]; then
     exit 1
 fi
 
-if ! RMAPI=$(find_rmapi); then
+if [ ! -x "$RMAPI" ] && ! RMAPI=$(find_rmapi); then
     echo "$(date): rmapi not found" >> "$LOG"
     rm -f "$PDF_FILE"
-    dialog stop "rmapi is not installed. Run install.sh from the print-to-remarkable repo."
+    dialog stop "rmapi is not installed. Reinstall Print to reMarkable."
     exit 1
 fi
 

@@ -6,13 +6,25 @@ fit the screen.
 
 ## Install
 
+With Homebrew:
+
+```bash
+brew install thomasqbrady/remarkable/print-to-remarkable
+```
+
+```bash
+print-to-remarkable install
+```
+
+Or from a clone:
+
 ```bash
 git clone https://github.com/thomasqbrady/print-to-remarkable.git
 cd print-to-remarkable
 ./install.sh
 ```
 
-Requires macOS and `python3` (the Xcode command line tools are enough).
+The clone route requires `python3` (the Xcode command line tools are enough).
 
 On a Mac that has never talked to your reMarkable account, pair it once:
 
@@ -33,13 +45,16 @@ your account tokens, so it is deliberately not part of this repo.
 | `~/Library/Application Support/print-to-remarkable/venv` | Python environment with `pypdf` for resizing. |
 | `~/.local/bin/rmapi` | [rmapi](https://github.com/ddvk/rmapi), downloaded only if no copy is already installed. |
 
+With Homebrew, the last two come from the formula's own Python environment and
+the tap's `rmapi` formula instead.
+
 ## Troubleshooting
 
 Everything is logged to `/tmp/rmapi-print.log`.
 
 **`failed to build documents tree ... status 400`** (or other sync errors that
 appear out of nowhere): reMarkable changed their cloud API and rmapi needs to
-catch up. Update it:
+catch up. Update it with `brew upgrade rmapi`, or from a clone:
 
 ```bash
 ./install.sh --update-rmapi
@@ -48,7 +63,9 @@ catch up. Update it:
 ## Uninstall
 
 ```bash
-./uninstall.sh
+print-to-remarkable uninstall
 ```
+
+or `./uninstall.sh` from a clone.
 
 This leaves rmapi and its pairing in place.

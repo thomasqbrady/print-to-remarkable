@@ -3,6 +3,10 @@
 #
 #   ./install.sh                 install or reinstall
 #   ./install.sh --update-rmapi  also replace rmapi with the latest release
+#
+# A package manager that already provides a Python with pypdf and an rmapi
+# binary can pass them in PRINT_TO_REMARKABLE_PYTHON and
+# PRINT_TO_REMARKABLE_RMAPI; this script then sets up neither.
 
 set -euo pipefail
 
@@ -12,6 +16,8 @@ SERVICES="$HOME/Library/PDF Services"
 SUPPORT="$HOME/Library/Application Support/print-to-remarkable"
 RMAPI_CONF="$HOME/Library/Application Support/rmapi/rmapi.conf"
 RMAPI_DEST="$HOME/.local/bin/rmapi"
+PYTHON="${PRINT_TO_REMARKABLE_PYTHON:-}"
+RMAPI="${PRINT_TO_REMARKABLE_RMAPI:-}"
 
 UPDATE_RMAPI=0
 for arg in "$@"; do
@@ -24,6 +30,11 @@ done
 if [ "$(uname)" != "Darwin" ]; then
     echo "This only works on macOS." >&2
     exit 1
+fi
+
+if [ "$UPDATE_RMAPI" -eq 1 ] && [ -n "$RMAPI" ]; then
+    echo "rmapi at $RMAPI is managed by your package manager; update it there." >&2
+    exit 2
 fi
 
 find_rmapi() {
@@ -76,16 +87,26 @@ echo "Installing the PDF Services script..."
 mkdir -p "$SERVICES"
 install -m 755 "$REPO/pdf-service/Print to reMarkable.sh" "$SERVICES/Print to reMarkable.sh"
 
-echo "Setting up Python environment for PDF resizing..."
 mkdir -p "$SUPPORT"
-python3 -m venv "$SUPPORT/venv"
-"$SUPPORT/venv/bin/pip" install --quiet --disable-pip-version-check --upgrade pypdf
-
-if [ "$UPDATE_RMAPI" -eq 1 ] || ! find_rmapi > /dev/null; then
-    install_rmapi
+if [ -z "$PYTHON" ]; then
+    echo "Setting up Python environment for PDF resizing..."
+    python3 -m venv "$SUPPORT/venv"
+    "$SUPPORT/venv/bin/pip" install --quiet --disable-pip-version-check --upgrade pypdf
+    PYTHON="$SUPPORT/venv/bin/python3"
 else
-    echo "Using existing rmapi at $(find_rmapi)"
+    rm -rf "$SUPPORT/venv"
 fi
+
+if [ -z "$RMAPI" ]; then
+    if [ "$UPDATE_RMAPI" -eq 1 ] || ! find_rmapi > /dev/null; then
+        install_rmapi
+    fi
+    RMAPI=$(find_rmapi)
+fi
+echo "Using rmapi at $RMAPI"
+
+# Read by the app at upload time.
+printf 'PYTHON=%q\nRMAPI=%q\n' "$PYTHON" "$RMAPI" > "$SUPPORT/config"
 
 echo
 echo "Done. Look for \"Print to reMarkable\" under the PDF menu in any print dialog."
@@ -93,7 +114,7 @@ if [ ! -f "$RMAPI_CONF" ]; then
     echo
     echo "This Mac is not paired with your reMarkable account yet. Run:"
     echo
-    echo "    $(find_rmapi)"
+    echo "    $RMAPI"
     echo
     echo "and enter a one-time code from https://my.remarkable.com/device/desktop/connect"
 fi
