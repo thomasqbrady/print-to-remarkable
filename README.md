@@ -9,8 +9,11 @@ fit the screen.
 With Homebrew:
 
 ```bash
-brew install thomasqbrady/remarkable/print-to-remarkable
+brew install thomasqbrady/remarkable/rmapi thomasqbrady/remarkable/print-to-remarkable
 ```
+
+Both formulas are named because Homebrew only trusts tap formulas you ask for
+explicitly.
 
 ```bash
 print-to-remarkable install
