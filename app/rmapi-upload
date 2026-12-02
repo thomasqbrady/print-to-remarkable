@@ -1,0 +1,92 @@
+#!/bin/bash
+# Executable of RmapiUpload.app. Picks up the PDF staged by the PDF Services
+# script, fits it to the reMarkable screen, and uploads it with rmapi.
+
+DIR="$(cd "$(dirname "$0")" && pwd)"
+RESIZE="$DIR/resize-pdf.py"
+PYTHON="$HOME/Library/Application Support/print-to-remarkable/venv/bin/python3"
+RMAPI_CONF="$HOME/Library/Application Support/rmapi/rmapi.conf"
+LOG="/tmp/rmapi-print.log"
+HANDOFF="/tmp/rmapi-upload-path.txt"
+
+# dialog <stop|note> <message>
+dialog() {
+    osascript \
+        -e 'on run argv' \
+        -e "display dialog (item 1 of argv) buttons {\"OK\"} default button \"OK\" with icon $1 with title \"Print to reMarkable\"" \
+        -e 'end run' \
+        "$2"
+}
+
+# Apps launched by LaunchServices get a minimal PATH, so look in the usual
+# install locations directly.
+find_rmapi() {
+    local candidate
+    for candidate in \
+        "$HOME/.local/bin/rmapi" \
+        /opt/homebrew/bin/rmapi \
+        /usr/local/bin/rmapi \
+        "$HOME/go/bin/rmapi"; do
+        if [ -x "$candidate" ]; then
+            echo "$candidate"
+            return 0
+        fi
+    done
+    return 1
+}
+
+if [ ! -f "$HANDOFF" ]; then
+    echo "$(date): no handoff file found" >> "$LOG"
+    dialog stop "No PDF file to upload."
+    exit 1
+fi
+
+BASENAME=$(sed -n '1p' "$HANDOFF")
+PDF_FILE=$(sed -n '2p' "$HANDOFF")
+rm -f "$HANDOFF"
+
+if [ -z "$PDF_FILE" ] || [ ! -f "$PDF_FILE" ]; then
+    echo "$(date): PDF not found: $PDF_FILE" >> "$LOG"
+    dialog stop "PDF file not found."
+    exit 1
+fi
+
+if ! RMAPI=$(find_rmapi); then
+    echo "$(date): rmapi not found" >> "$LOG"
+    rm -f "$PDF_FILE"
+    dialog stop "rmapi is not installed. Run install.sh from the print-to-remarkable repo."
+    exit 1
+fi
+
+WORK=$(mktemp -d /tmp/rmapi-upload.XXXXXX)
+trap 'rm -rf "$WORK"; rm -f "$PDF_FILE"' EXIT
+
+# rmapi names the document after the file, so the upload copy carries the title.
+UPLOAD_FILE="$WORK/$BASENAME.pdf"
+
+echo "$(date): resizing $PDF_FILE for reMarkable" >> "$LOG"
+if ! "$PYTHON" "$RESIZE" "$PDF_FILE" "$UPLOAD_FILE" 2>> "$LOG" || [ ! -f "$UPLOAD_FILE" ]; then
+    echo "$(date): resize failed, uploading original" >> "$LOG"
+    cp "$PDF_FILE" "$UPLOAD_FILE"
+fi
+
+echo "$(date): uploading '$BASENAME' to reMarkable" >> "$LOG"
+
+# Without a terminal rmapi would wait forever for a pairing code on an
+# unpaired machine; an empty stdin makes it fail instead.
+OUTPUT=$("$RMAPI" put "$UPLOAD_FILE" 2>&1 < /dev/null)
+STATUS=$?
+
+if [ $STATUS -eq 0 ]; then
+    echo "$(date): SUCCESS: $BASENAME" >> "$LOG"
+    dialog note "Sent to reMarkable: $BASENAME"
+else
+    echo "$(date): FAILED: $OUTPUT" >> "$LOG"
+    if [ ! -f "$RMAPI_CONF" ]; then
+        OUTPUT="This Mac is not paired with your reMarkable account yet. Run \"rmapi\" in Terminal once to pair it.
+
+$OUTPUT"
+    fi
+    dialog stop "$OUTPUT"
+    exit 1
+fi
